@@ -16,7 +16,12 @@ SENTENCE = (
     "party that already happened."
 )
 
-FORBIDDEN = ("http://", "https://", "www.", "@", ".txt", ".py", ".md", "/")
+# Links, handles, hashtags, markup, and file references are all banned by
+# the gate; checking the bare tokens catches them in any casing/context.
+FORBIDDEN = (
+    "http://", "https://", "www.", ".com", ".io", "@", "#", "`", "<", ">",
+    ".txt", ".py", ".md", ".json", "/", "\\",
+)
 
 
 def validate(text: str) -> str:
@@ -27,6 +32,20 @@ def validate(text: str) -> str:
     assert cleaned.endswith((".", "!", "?")), "entry must end as a sentence"
     # One sentence: no sentence-ending punctuation before the final mark.
     assert not any(mark in cleaned[:-1] for mark in ".!?"), "entry must be one sentence"
+    # Reject punctuation that smuggles in extra sentence breaks or looks
+    # like a fragment: ellipses, doubled marks, and stray semicolons.
+    assert "..." not in cleaned and "…" not in cleaned, "no ellipses"
+    assert not any(pair in cleaned for pair in ("..", "!!", "??", ",,", ";;")), (
+        "no doubled punctuation"
+    )
+    assert ";" not in cleaned, "no semicolons in a single-sentence entry"
+    # Balanced delimiters and no control characters, so the line renders
+    # exactly as validated wherever the judge displays it.
+    for opening, closing in (("(", ")"), ("[", "]"), ('"', '"')):
+        assert cleaned.count(opening) == cleaned.count(closing), (
+            f"unbalanced {opening}{closing} in entry"
+        )
+    assert all(ch.isprintable() for ch in cleaned), "no control characters"
     lowered = cleaned.lower()
     for token in FORBIDDEN:
         assert token not in lowered, f"entry must not contain {token!r}"
